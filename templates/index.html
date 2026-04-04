@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-Time Emotion Analyzer</title>
+    <!-- Link to the external CSS for styling -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <!-- Import a modern font from Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+            <!-- Header Section -->
+            <header>
+                <h1>Real-Time Emotion Analyzer</h1>
+                <p>Type anything and get instant emotion detection!</p>
+            </header>
+
+        <!-- Main Input Area -->
+        <main>
+            <div class="input-section">
+                <textarea id="text-input" placeholder="Enter your text here..." rows="6"></textarea>
+                <div id="status-message" class="status-message">Waiting for input...</div>
+            </div>
+
+            <!-- Results Display Section -->
+            <div id="result-container" class="result-container hidden">
+                <div class="result-card">
+                    <span id="emotion-label" class="label">NEUTRAL</span>
+                    <div class="score-container">
+                        <span class="score-text">Confidence:</span>
+                        <span id="confidence-score" class="score">0.00%</span>
+                    </div>
+                </div>
+                <div class="all-emotions">
+                    <p class="emotions-title">All Emotions:</p>
+                    <div id="emotions-grid" class="emotions-grid"></div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Footer for Documentation -->
+            <footer>
+                <p>Powered by Flask, Transformers (j-hartmann/emotion-english-distilroberta-base), and PyTorch.</p>
+            </footer>
+    </div>
+
+    <!-- JavaScript for Handling API Requests and UI Updates -->
+    <script>
+        const inputField = document.getElementById('text-input');
+        const statusMsg = document.getElementById('status-message');
+        const resultContainer = document.getElementById('result-container');
+        const emotionLabel = document.getElementById('emotion-label');
+        const confidenceScore = document.getElementById('confidence-score');
+        const emotionsGrid = document.getElementById('emotions-grid');
+
+        const emotionColors = {
+            joy: '#27ae60',
+            anger: '#e74c3c',
+            sadness: '#3498db',
+            fear: '#9b59b6',
+            disgust: '#e67e22',
+            surprise: '#f1c40f',
+            neutral: '#95a5a6'
+        };
+
+        let debounceTimer;
+
+        // Function to call the prediction API
+        async function getSentimentPrediction(text) {
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ text: text })
+                });
+
+                if (!response.ok) {
+                    throw new Error('Prediction failed');
+                }
+
+                return await response.json();
+            } catch (error) {
+                console.error('Error fetching prediction:', error);
+                return null;
+            }
+        }
+
+        // Function to update the UI with prediction results
+        function updateUI(prediction) {
+            if (!prediction || prediction.error) {
+                resultContainer.classList.add('hidden');
+                statusMsg.textContent = "Waiting for input...";
+                return;
+            }
+
+            // Update main label and score
+            emotionLabel.textContent = prediction.label.toUpperCase();
+            confidenceScore.textContent = `${prediction.score}%`;
+
+            // Color the main label based on emotion
+            emotionLabel.className = 'label';
+            emotionLabel.style.color = emotionColors[prediction.label] || '#333';
+
+            // Render all emotion bars
+            emotionsGrid.innerHTML = '';
+            const emotions = prediction.emotions;
+            const sortedEmotions = Object.entries(emotions).sort((a, b) => b[1] - a[1]);
+            
+            sortedEmotions.forEach(([emotion, score]) => {
+                const barContainer = document.createElement('div');
+                barContainer.className = 'emotion-bar-container';
+                
+                const label = document.createElement('span');
+                label.className = 'emotion-name';
+                label.textContent = emotion;
+                label.style.color = emotionColors[emotion] || '#333';
+                
+                const barBg = document.createElement('div');
+                barBg.className = 'emotion-bar-bg';
+                
+                const barFill = document.createElement('div');
+                barFill.className = 'emotion-bar-fill';
+                barFill.style.width = `${score}%`;
+                barFill.style.backgroundColor = emotionColors[emotion] || '#333';
+                
+                const percent = document.createElement('span');
+                percent.className = 'emotion-percent';
+                percent.textContent = `${score}%`;
+                
+                barBg.appendChild(barFill);
+                barContainer.appendChild(label);
+                barContainer.appendChild(barBg);
+                barContainer.appendChild(percent);
+                emotionsGrid.appendChild(barContainer);
+            });
+
+            resultContainer.classList.remove('hidden');
+            statusMsg.textContent = "Analysis complete!";
+        }
+
+        // Event listener for real-time input with debouncing
+        inputField.addEventListener('input', () => {
+            const text = inputField.value.trim();
+
+            if (!text) {
+                resultContainer.classList.add('hidden');
+                statusMsg.textContent = "Waiting for input...";
+                return;
+            }
+
+            statusMsg.textContent = "Analyzing...";
+
+            // Debouncing to avoid excessive API calls
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(async () => {
+                const prediction = await getSentimentPrediction(text);
+                updateUI(prediction);
+            }, 500); // 500ms delay
+        });
+    </script>
+</body>
+</html>
